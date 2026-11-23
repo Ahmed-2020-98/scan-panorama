@@ -21,6 +21,10 @@
                 @endif
                 <flux:button icon="clipboard" x-on:click="navigator.clipboard.writeText(@js($case->patientShareUrl())).then(() => $wire.markPatientCopied()).catch(() => alert('تعذر النسخ.'))">نسخ رابط المريض</flux:button>
                 <flux:button :href="$case->patientShareUrl()" target="_blank" icon="eye" variant="ghost">معاينة</flux:button>
+                @if ($case->patientVisibleFiles()->where('type', \App\Enums\CaseFileType::Dicom->value)->exists())
+                    <flux:button icon="clipboard" x-on:click="navigator.clipboard.writeText(@js($case->patientDicomUrl())).then(() => $wire.markPatientCopied()).catch(() => alert('تعذر النسخ.'))">نسخ رابط DICOM</flux:button>
+                    <flux:button :href="$case->patientDicomUrl()" target="_blank" icon="cube" variant="ghost">معاينة DICOM</flux:button>
+                @endif
             </div>
         </div>
         <p class="mt-2 text-xs text-zinc-600">{{ $case->share_expires_at ? 'صالح حتى '.$case->share_expires_at->format('d/m/Y') : 'لا ينتهي تلقائيًا' }}. يفتح WhatsApp رسالة جاهزة؛ الإرسال يتم من حسابك.</p>

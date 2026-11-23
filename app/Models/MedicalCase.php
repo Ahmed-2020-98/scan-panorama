@@ -365,18 +365,52 @@ class MedicalCase extends Model
         return route('patient-share.show', $this->patient_share_token);
     }
 
+    /** Separate page with only the DICOM files and the viewer programs; same token, expiry and revocation as the patient link. */
+    public function patientDicomUrl(): string
+    {
+        $this->patientShareUrl();
+
+        return route('patient-share.dicom', $this->patient_share_token);
+    }
+
+    /**
+     * Files the patient link actually shows: shared and fully stored.
+     *
+     * @return HasMany<CaseFile, $this>
+     */
+    public function patientVisibleFiles(): HasMany
+    {
+        return $this->files()->where('is_shared', true)->where('storage_status', 'ready');
+    }
+
     public function patientWhatsappMessage(): string
     {
+        $this->loadMissing(['doctor.user', 'branch', 'examType']);
         $center = (string) Setting::get('center_name');
         $phone = Setting::get('contact_phone');
+        $files = $this->patientVisibleFiles()->get(['id', 'type']);
+        $summary = collect(CaseFileType::cases())
+            ->map(fn (CaseFileType $type) => [$files->where('type', $type)->count(), $type->shortLabel()])
+            ->filter(fn (array $row) => $row[0] > 0)
+            ->map(fn (array $row) => $row[0].' '.$row[1])
+            ->implode('، ');
+        $branch = $this->branch->name.($this->branch->address ? ' — '.$this->branch->address : '');
+        $hasDicom = $files->contains('type', CaseFileType::Dicom);
+
         $lines = array_filter([
             $this->patient->identity_incomplete ? 'مرحبًا،' : 'مرحبًا '.$this->patient->name.'،',
             'نتائج أشعتك من '.$center.' جاهزة.',
             'الفحص: '.($this->examType->name ?? 'أشعة'),
             'تاريخ الفحص: '.$this->exam_date->format('d/m/Y'),
+            'كود الحالة: '.$this->case_code.($this->patient->file_number ? ' · رقم الملف: '.$this->patient->file_number : ''),
+            $this->doctor ? 'الطبيب: '.$this->doctor->display_name : null,
+            'الفرع: '.$branch,
+            $summary !== '' ? 'الملفات: '.$summary : null,
             '',
             'لعرض وتحميل الملفات:',
             $this->patientShareUrl(),
+            $hasDicom ? "\nملفات DICOM (تتفتح ببرنامج عرض الأشعة):" : null,
+            $hasDicom ? $this->patientDicomUrl() : null,
             $phone ? "\nللاستفسار: ".$phone : null,
         ], fn ($line) => $line !== null);
 

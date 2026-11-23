@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\CaseFileType;
 use App\Models\CaseFile;
 use App\Models\MedicalCase;
+use App\Models\ViewerLink;
 use App\Support\ActivityLogger;
 use App\Support\FileResponder;
 use Illuminate\Http\Request;
@@ -40,6 +42,32 @@ class PatientShareController extends Controller
 
         return response()
             ->view('shared.patient', ['case' => $case])
+            ->withHeaders(self::PRIVATE_HEADERS);
+    }
+
+    /** Only the DICOM files of the patient link, with the viewer programs to open them. */
+    public function dicom(Request $request, string $token): Response
+    {
+        $case = $this->find($token);
+        if (! $case || ! $case->isShareActive()) {
+            return response()
+                ->view('shared.unavailable', ['expired' => $case !== null, 'forPatient' => true], $case ? 410 : 404)
+                ->withHeaders(self::PRIVATE_HEADERS);
+        }
+
+        if (! $request->user()?->isStaff()) {
+            ActivityLogger::log('patient_share.dicom_opened', $case);
+        }
+
+        $case->load(['examType']);
+        $files = $case->patientVisibleFiles()->where('type', CaseFileType::Dicom->value)->get();
+
+        return response()
+            ->view('shared.patient-dicom', [
+                'case' => $case,
+                'files' => $files,
+                'viewers' => ViewerLink::orderBy('sort')->get()->groupBy('platform'),
+            ])
             ->withHeaders(self::PRIVATE_HEADERS);
     }
 

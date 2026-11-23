@@ -2,10 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Enums\CaseFileType;
 use App\Livewire\CaseSharePanel;
 use App\Models\CaseFile;
 use App\Models\MedicalCase;
 use App\Models\User;
+use App\Models\ViewerLink;
 use App\Support\Phone;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -76,5 +78,66 @@ class PatientShareTest extends TestCase
 
         Livewire::test(CaseSharePanel::class, ['medicalCase' => $case])->assertSee('واتساب المريض')->call('markPatientWhatsapp');
         $this->assertDatabaseHas('activity_logs', ['action' => 'share.patient_whatsapp']);
+    }
+
+    public function test_patient_whatsapp_message_has_case_details_and_file_summary(): void
+    {
+        $case = MedicalCase::factory()->create();
+        $case->patient->update(['phone' => '01012345678']);
+        $case->branch->update(['address' => '12 شارع التسعين']);
+        CaseFile::factory()->count(2)->create(['medical_case_id' => $case->id, 'type' => CaseFileType::Image]);
+        CaseFile::factory()->create(['medical_case_id' => $case->id, 'type' => CaseFileType::Report]);
+        CaseFile::factory()->create(['medical_case_id' => $case->id, 'type' => CaseFileType::Image, 'is_shared' => false]);
+
+        $message = $case->fresh()->patientWhatsappMessage();
+
+        $this->assertStringContainsString('كود الحالة: '.$case->case_code, $message);
+        $this->assertStringContainsString('رقم الملف: '.$case->patient->file_number, $message);
+        $this->assertStringContainsString('الطبيب: '.$case->doctor->display_name, $message);
+        $this->assertStringContainsString('الفرع: '.$case->branch->name.' — 12 شارع التسعين', $message);
+        $this->assertStringContainsString('الملفات: 1 تقارير، 2 صور', $message);
+        $this->assertStringNotContainsString('DICOM', $message, 'no DICOM line without a DICOM file');
+    }
+
+    public function test_dicom_link_is_added_only_for_a_shared_ready_dicom_file(): void
+    {
+        $case = MedicalCase::factory()->create();
+        $pending = CaseFile::factory()->create(['medical_case_id' => $case->id, 'type' => CaseFileType::Dicom, 'storage_status' => 'pending']);
+        $this->assertStringNotContainsString('/dicom', $case->fresh()->patientWhatsappMessage());
+
+        $pending->update(['storage_status' => 'ready']);
+        $message = $case->fresh()->patientWhatsappMessage();
+        $this->assertStringContainsString('ملفات DICOM', $message);
+        $this->assertStringContainsString($case->fresh()->patientDicomUrl(), $message);
+    }
+
+    public function test_dicom_page_lists_only_dicom_files_with_viewers_and_follows_the_link_state(): void
+    {
+        $case = MedicalCase::factory()->create(['notes_for_doctor' => 'ملاحظة سرية للطبيب', 'medical_notes' => 'تشخيص داخلي']);
+        $dicom = CaseFile::factory()->create(['medical_case_id' => $case->id, 'type' => CaseFileType::Dicom, 'original_name' => 'scan-dicom.zip', 'mime' => 'application/zip']);
+        CaseFile::factory()->create(['medical_case_id' => $case->id, 'type' => CaseFileType::Image, 'original_name' => 'photo-only.png']);
+        CaseFile::factory()->create(['medical_case_id' => $case->id, 'type' => CaseFileType::Dicom, 'original_name' => 'hidden-dicom.zip', 'is_shared' => false]);
+        ViewerLink::create(['name' => 'RadiAnt Viewer', 'platform' => 'windows', 'url' => 'https://example.test/radiant', 'sort' => 1]);
+
+        $url = $case->patientDicomUrl();
+        $this->get($url)->assertOk()
+            ->assertSee('scan-dicom.zip')->assertDontSee('photo-only.png')->assertDontSee('hidden-dicom.zip')
+            ->assertSee('RadiAnt Viewer')
+            ->assertSee(route('patient-share.file', [$case->fresh()->patient_share_token, $dicom, 'download']), false)
+            ->assertDontSee('ملاحظة سرية للطبيب')->assertDontSee('تشخيص داخلي');
+
+        $this->get(route('patient-share.dicom', str_repeat('a', 48)))->assertNotFound();
+        $case->revokeShareLink();
+        $this->get($url)->assertStatus(410);
+    }
+
+    public function test_share_panel_offers_the_dicom_link_only_when_there_is_dicom(): void
+    {
+        $case = MedicalCase::factory()->create();
+        $this->actingAs(User::factory()->admin()->create());
+        Livewire::test(CaseSharePanel::class, ['medicalCase' => $case])->assertDontSee('نسخ رابط DICOM');
+
+        CaseFile::factory()->create(['medical_case_id' => $case->id, 'type' => CaseFileType::Dicom]);
+        Livewire::test(CaseSharePanel::class, ['medicalCase' => $case->fresh()])->assertSee('نسخ رابط DICOM')->assertSee('معاينة DICOM');
     }
 }

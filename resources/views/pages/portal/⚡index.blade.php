@@ -122,30 +122,7 @@ new #[Layout('layouts::portal'), Title('حالاتي')] class extends Component 
         </dl>
     </section>
 
-    @if ($this->viewers->isNotEmpty())
-        <x-panel title="برامج عرض ملفات DICOM" subtitle="إذا لم يكن لديك برنامج لعرض DICOM، حمّل البرنامج المناسب لجهازك" icon="computer-desktop">
-            <div class="grid gap-5 md:grid-cols-2">
-                @foreach (ViewerLink::PLATFORMS as $platform => $label)
-                    @if ($this->viewers->has($platform))
-                        <div>
-                            <div class="mb-2 flex items-center gap-2 text-sm font-medium text-zinc-600">
-                                <flux:icon :name="$platform === 'mobile' ? 'device-phone-mobile' : 'computer-desktop'" variant="mini" />
-                                {{ $label }}
-                            </div>
-                            <div class="flex flex-wrap gap-2">
-                                @foreach ($this->viewers[$platform] as $viewer)
-                                    <a href="{{ $viewer->url }}" target="_blank" rel="noopener" class="inline-flex items-center gap-2 rounded-lg border border-zinc-200 px-3 py-2 text-sm font-medium text-zinc-800 hover:border-brand-300 hover:bg-brand-50" dir="ltr">
-                                        <flux:icon.arrow-down-tray variant="micro" class="text-brand-600" />
-                                        {{ $viewer->name }}
-                                    </a>
-                                @endforeach
-                            </div>
-                        </div>
-                    @endif
-                @endforeach
-            </div>
-        </x-panel>
-    @endif
+    <x-dicom-viewers :viewers="$this->viewers" />
 
     <x-panel title="حالات المرضى" icon="folder-open" :padded="false">
         <div class="grid gap-3 border-b border-zinc-100 p-4 sm:grid-cols-2 lg:grid-cols-5">

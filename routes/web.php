@@ -124,6 +124,10 @@ Route::middleware('throttle:shared')->group(function () {
         ->where('token', '[A-Za-z0-9]{32,64}')
         ->name('patient-share.show');
 
+    Route::get('p/{token}/dicom', [PatientShareController::class, 'dicom'])
+        ->where('token', '[A-Za-z0-9]{32,64}')
+        ->name('patient-share.dicom');
+
     Route::get('p/{token}/files/{file}/{mode}', [PatientShareController::class, 'file'])
         ->where('token', '[A-Za-z0-9]{32,64}')
         ->whereIn('mode', ['view', 'download'])
