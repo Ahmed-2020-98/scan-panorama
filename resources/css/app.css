@@ -75,7 +75,7 @@
     --color-accent-content: var(--color-brand-700);
     --color-accent-foreground: var(--color-white);
 
-    --animate-reveal: reveal 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    --animate-reveal: reveal 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; /* not "both": a kept transform would trap dropdowns under the next block */
 }
 
 @layer theme {
